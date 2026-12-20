@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zero-Sum Ledger</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --blue: #3b82f6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .wrap { max-width: 780px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    h1 { margin: 0; font-size: 1.6rem; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .badge {
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      border: 1px solid var(--green);
+      color: #bbf7d0;
+      background: rgba(34, 197, 94, 0.12);
+    }
+    .badge.bad {
+      border-color: var(--red);
+      color: #fecaca;
+      background: rgba(239, 68, 68, 0.15);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .acc-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .pill {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: #0f172a;
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .pill.system { color: #fde68a; border-color: #92400e; }
+    .acc-name { font-weight: 600; font-size: 1rem; margin-bottom: 6px; }
+    .acc-bal { font-size: 1.4rem; font-weight: 700; }
+    .acc-bal.neg { color: #fca5a5; }
+    .acc-paise { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    h2 { margin: 0 0 14px; font-size: 1.1rem; }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 5px; }
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    .key-row { display: flex; gap: 8px; }
+    .key-row input { flex: 1; }
+    button {
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: none;
+      font-weight: 600;
+      font-size: 0.92rem;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--blue); color: #fff; width: 100%; margin-top: 10px; }
+    .btn-primary:hover { filter: brightness(1.1); }
+    .btn-sec {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .btn-sec:hover { border-color: var(--muted); }
+    #status {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      display: none;
+    }
+    #status.ok { display: block; background: rgba(34, 197, 94, 0.14); border: 1px solid var(--green); color: #dcfce7; }
+    #status.dup { display: block; background: rgba(245, 158, 11, 0.14); border: 1px solid var(--amber); color: #fef3c7; }
+    #status.err { display: block; background: rgba(239, 68, 68, 0.14); border: 1px solid var(--red); color: #fee2e2; }
+    .log-item {
+      padding: 10px 0;
+      border-top: 1px solid var(--border);
+      font-size: 0.88rem;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .log-item:first-child { border-top: none; padding-top: 0; }
+    .muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Zero-Sum Ledger</h1>
+        <div class="sub">Double-entry wallet · whole integer paise · live PostgreSQL</div>
+      </div>
+      <div id="ledger-badge" class="badge">Checking ledger...</div>
+    </header>
+
+    <div id="accounts-grid" class="grid"></div>
+
+    <div class="card" style="margin-bottom: 20px;">
+      <h2>Create Account</h2>
+      <form id="create-form">
+        <div class="row">
+          <div>
+            <label for="new-name">Name</label>
+            <input id="new-name" type="text" placeholder="e.g. charlie" required />
+          </div>
+          <div>
+            <label for="new-type">Type</label>
+            <select id="new-type">
+              <option value="user">user (cannot go below ₹0)</option>
+              <option value="system">system (can go negative for deposits)</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" class="btn-primary">Create Account</button>
+      </form>
+      <div id="create-status" style="margin-top:10px; font-size:0.9rem;"></div>
+    </div>
+
+    <div class="card" style="margin-bottom: 20px;">
+      <h2>Send Money</h2>
+      <form id="transfer-form">
+        <div class="row">
+          <div>
+            <label for="from-acc">From</label>
+            <select id="from-acc" required></select>
+          </div>
+          <div>
+            <label for="to-acc">To</label>
+            <select id="to-acc" required></select>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label for="amount">Amount (₹)</label>
+            <input id="amount" type="text" inputmode="decimal" value="50" required />
+          </div>
+          <div>
+            <label for="desc">Note (optional)</label>
+            <input id="desc" type="text" placeholder="e.g. lunch split" maxlength="255" />
+          </div>
+        </div>
+        <div>
+          <label for="idem-key">Receipt Key (idempotency_key) — keep it the same to test double-click safety</label>
+          <div class="key-row">
+            <input id="idem-key" type="text" required maxlength="128" />
+            <button type="button" class="btn-sec" id="new-key-btn">New Key</button>
+          </div>
+        </div>
+        <button type="submit" class="btn-primary">Send Money</button>
+      </form>
+      <div id="status"></div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h2 style="margin:0;">Recent Actions (this tab)</h2>
+        <button type="button" class="btn-sec" id="refresh-btn">Refresh</button>
+      </div>
+      <div id="log" class="muted" style="font-size:0.88rem;">No transfers sent from this page yet.</div>
+    </div>
+  </div>
+
+  <script>
+    const seenKeys = {};
+    const actionLog = [];
+
+    function makeKey() {
+      return "ui-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+    }
+
+    function formatPaise(paise) {
+      const sign = paise < 0 ? "-" : "";
+      return sign + "₹" + (Math.abs(paise) / 100).toFixed(2);
+    }
+
+    function rupeesToPaise(val) {
+      const s = String(val).trim();
+      if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
+      const [rs, ps = ""] = s.split(".");
+      return parseInt(rs, 10) * 100 + parseInt(ps.padEnd(2, "0"), 10);
+    }
+
+    function showStatus(type, text) {
+      const box = document.getElementById("status");
+      box.className = type;
+      box.textContent = text;
+    }
+
+    function renderLog() {
+      const el = document.getElementById("log");
+      if (!actionLog.length) return;
+      el.replaceChildren();
+      for (const item of actionLog) {
+        const row = document.createElement("div");
+        row.className = "log-item";
+        const left = document.createElement("span");
+        left.textContent = item.left;
+        const right = document.createElement("span");
+        right.className = "muted";
+        right.textContent = item.right;
+        row.append(left, right);
+        el.append(row);
+      }
+    }
+
+    async function refreshData() {
+      try {
+        const [accRes, chkRes] = await Promise.all([
+          fetch("/accounts"),
+          fetch("/ledger/check"),
+        ]);
+        const accounts = await accRes.json();
+        const check = await chkRes.json();
+
+        const badge = document.getElementById("ledger-badge");
+        badge.textContent = check.balanced
+          ? `Ledger Sum: ${formatPaise(check.entries_sum_paise)} (Balanced)`
+          : `Ledger Sum: ${formatPaise(check.entries_sum_paise)} (UNBALANCED)`;
+        badge.className = check.balanced ? "badge" : "badge bad";
+
+        const grid = document.getElementById("accounts-grid");
+        grid.replaceChildren();
+        for (const a of accounts) {
+          const card = document.createElement("div");
+          card.className = "card";
+
+          const top = document.createElement("div");
+          top.className = "acc-top";
+          const idSpan = document.createElement("span");
+          idSpan.textContent = `ID #${a.id}`;
+          const pill = document.createElement("span");
+          pill.className = `pill ${a.account_type}`;
+          pill.textContent = a.account_type;
+          top.append(idSpan, pill);
+
+          const name = document.createElement("div");
+          name.className = "acc-name";
+          name.textContent = a.name;
+
+          const bal = document.createElement("div");
+          bal.className = `acc-bal ${a.balance_paise < 0 ? "neg" : ""}`;
+          bal.textContent = formatPaise(a.balance_paise);
+
+          const paise = document.createElement("div");
+          paise.className = "acc-paise";
+          paise.textContent = `${a.balance_paise} paise`;
+
+          card.append(top, name, bal, paise);
+          grid.append(card);
+        }
+
+        const fromSel = document.getElementById("from-acc");
+        const toSel = document.getElementById("to-acc");
+        const prevFrom = fromSel.value;
+        const prevTo = toSel.value;
+
+        fromSel.replaceChildren();
+        toSel.replaceChildren();
+        for (const a of accounts) {
+          const label = `#${a.id} ${a.name} (${formatPaise(a.balance_paise)})`;
+          fromSel.add(new Option(label, String(a.id)));
+          toSel.add(new Option(label, String(a.id)));
+        }
+
+        if (prevFrom && [...fromSel.options].some(o => o.value === prevFrom)) {
+          fromSel.value = prevFrom;
+        } else {
+          const alice = accounts.find(a => a.name === "alice") || accounts[0];
+          if (alice) fromSel.value = String(alice.id);
+        }
+
+        if (prevTo && [...toSel.options].some(o => o.value === prevTo)) {
+          toSel.value = prevTo;
+        } else {
+          const bob = accounts.find(a => a.name === "bob") || accounts[1] || accounts[0];
+          if (bob) toSel.value = String(bob.id);
+        }
+      } catch {
+        showStatus("err", "Could not reach server. Make sure Uvicorn is running on port 8001.");
+      }
+    }
+
+    document.getElementById("create-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("new-name").value.trim();
+      const account_type = document.getElementById("new-type").value;
+      const msgBox = document.getElementById("create-status");
+
+      try {
+        const res = await fetch("/accounts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, account_type }),
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          msgBox.style.color = "#fca5a5";
+          msgBox.textContent = data.detail || "Could not create account";
+          return;
+        }
+
+        msgBox.style.color = "#86efac";
+        msgBox.textContent = `Created "${data.name}" (#${data.id}) with ₹0.00`;
+        document.getElementById("new-name").value = "";
+        await refreshData();
+      } catch {
+        msgBox.style.color = "#fca5a5";
+        msgBox.textContent = "Server not reachable.";
+      }
+    });
+
+    document.getElementById("transfer-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const paise = rupeesToPaise(document.getElementById("amount").value);
+      if (paise === null || paise <= 0) {
+        showStatus("err", "Enter a positive amount with up to 2 decimal places (e.g. 50 or 12.50).");
+        return;
+      }
+
+      const payload = {
+        from_account_id: Number(document.getElementById("from-acc").value),
+        to_account_id: Number(document.getElementById("to-acc").value),
+        amount_paise: paise,
+        idempotency_key: document.getElementById("idem-key").value.trim(),
+        description: document.getElementById("desc").value.trim(),
+      };
+
+      try {
+        const res = await fetch("/transfers", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          const msg = typeof data.detail === "string"
+            ? data.detail
+            : Array.isArray(data.detail)
+              ? data.detail.map(d => d.msg).join(", ")
+              : "Transfer failed";
+          showStatus("err", `Blocked (${res.status}): ${msg}`);
+          actionLog.unshift({ left: `Blocked (${res.status}): ${msg}`, right: payload.idempotency_key });
+          renderLog();
+          return;
+        }
+
+        const isDuplicate = seenKeys[data.idempotency_key] === data.id;
+        seenKeys[data.idempotency_key] = data.id;
+
+        const entryText = data.entries
+          .map(en => `#${en.account_id}: ${en.amount_paise > 0 ? "+" : ""}${en.amount_paise}p`)
+          .join(", ");
+
+        if (isDuplicate) {
+          showStatus(
+            "dup",
+            `Duplicate blocked! Returned existing receipt #${data.id} (${entryText}) — money did NOT move twice. Click "New Key" to make a new payment.`
+          );
+          actionLog.unshift({ left: `RETRY -> same receipt #${data.id} (${entryText})`, right: data.idempotency_key });
+        } else {
+          showStatus(
+            "ok",
+            `Sent! Receipt #${data.id} saved (${entryText}). Tip: click "Send Money" again right now to test duplicate-click blocking.`
+          );
+          actionLog.unshift({ left: `SENT -> receipt #${data.id} (${entryText})`, right: data.idempotency_key });
+        }
+
+        renderLog();
+        await refreshData();
+      } catch {
+        showStatus("err", "Network error talking to /transfers.");
+      }
+    });
+
+    document.getElementById("new-key-btn").addEventListener("click", () => {
+      document.getElementById("idem-key").value = makeKey();
+      showStatus("ok", "Generated a fresh Receipt Key — ready for a brand-new transfer.");
+    });
+
+    document.getElementById("refresh-btn").addEventListener("click", refreshData);
+
+    document.getElementById("idem-key").value = makeKey();
+    refreshData();
+  </script>
+</body>
+</html>
